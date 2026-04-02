@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>🧪 Test Backend Solaire - Double Température</title>
+  <style>
+    body {
+      font-family: monospace;
+      background: #03050b;
+      color: #e2e8f0;
+      padding: 30px;
+      max-width: 800px;
+      margin: 0 auto;
+    }
+    h1 { color: #00f0b5; }
+    h2 { color: #ffb86b; margin-top: 30px; }
+    button {
+      background: #00f0b5;
+      color: #03050b;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: bold;
+      font-size: 1rem;
+      margin: 5px;
+    }
+    button:hover { background: #00c48c; }
+    button.danger  { background: #ff6b6b; color: white; }
+    button.warning { background: #ffd966; color: #03050b; }
+    pre {
+      background: #121726;
+      border: 1px solid #232b42;
+      border-radius: 8px;
+      padding: 16px;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      min-height: 60px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-size: 0.8rem;
+      margin-left: 10px;
+    }
+    .ok    { background: #00f0b520; color: #00f0b5; border: 1px solid #00f0b540; }
+    .error { background: #ff6b6b20; color: #ff6b6b; border: 1px solid #ff6b6b40; }
+    input[type=range] { width: 200px; accent-color: #00f0b5; }
+    label { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
+    .val  { color: #00f0b5; font-weight: bold; width: 80px; }
+    .temp-card {
+      background: #121726;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 16px;
+    }
+    .temp-title {
+      color: #ffb86b;
+      font-size: 0.8rem;
+      margin-bottom: 8px;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>🧪 Test Backend Solar Station - Double Température</h1>
+  <p>Utilisez cette page pour envoyer des données au backend <strong>sans l'ESP32</strong>.</p>
+
+  <!-- Statut Backend -->
+  <h2>📡 Statut du backend</h2>
+  <button onclick="verifierBackend()">🔍 Vérifier la connexion</button>
+  <span id="statutBadge" class="badge">-</span>
+  <pre id="statutResult">Cliquez sur "Vérifier"...</pre>
+
+  <!-- Sliders -->
+  <h2>🎛️ Régler les valeurs</h2>
+
+  <!-- Température Air (environnement) -->
+  <div class="temp-card">
+    <div class="temp-title">🌡️ Température Air (Environnement)</div>
+    <label>
+      <input type="range" id="temperature_air" min="15" max="72" value="28" step="0.5"
+             oninput="document.getElementById('vTempAir').textContent=this.value+'°C'">
+      <span class="val" id="vTempAir">28°C</span>
+    </label>
+  </div>
+
+  <!-- Température Panneau Solaire -->
+  <div class="temp-card">
+    <div class="temp-title">🔆 Température Panneau Solaire</div>
+    <label>
+      <input type="range" id="temperature_panel" min="20" max="95" value="35" step="0.5"
+             oninput="updatePanelTemp(this.value)">
+      <span class="val" id="vTempPanel">35°C</span>
+      <span id="diffTemp" style="font-size:0.7rem; color:#ffb86b;"></span>
+    </label>
+  </div>
+
+  <label>⚡ Courant
+    <input type="range" id="courant" min="0" max="5" value="1.8" step="0.1"
+           oninput="document.getElementById('vCourant').textContent=this.value+'A'">
+    <span class="val" id="vCourant">1.8A</span>
+  </label>
+
+  <label>🔋 Tension
+    <input type="range" id="tension" min="10.2" max="14.4" value="12.6" step="0.1"
+           oninput="document.getElementById('vTension').textContent=this.value+'V'">
+    <span class="val" id="vTension">12.6V</span>
+  </label>
+
+  <label>💧 Humidité
+    <input type="range" id="humidite" min="20" max="95" value="55" step="1"
+           oninput="document.getElementById('vHumidite').textContent=this.value+'%'">
+    <span class="val" id="vHumidite">55%</span>
+  </label>
+
+  <label>☀️ LDR1
+    <input type="range" id="ldr1" min="0" max="1000" value="650" step="10"
+           oninput="document.getElementById('vLdr1').textContent=this.value+'lx'">
+    <span class="val" id="vLdr1">650lx</span>
+  </label>
+
+  <label>☀️ LDR2
+    <input type="range" id="ldr2" min="0" max="1000" value="620" step="10"
+           oninput="document.getElementById('vLdr2').textContent=this.value+'lx'">
+    <span class="val" id="vLdr2">620lx</span>
+  </label>
+
+  <label>🌧️ Pluie (mm/h)
+    <input type="range" id="pluie" min="0" max="100" value="0" step="1"
+           oninput="updatePluie(this.value)">
+    <span class="val" id="vPluie">0 mm/h</span>
+    <span id="pluieStatut" style="font-size:0.8rem; margin-left:8px;">✓ Sec</span>
+  </label>
+
+  <!-- Scénarios rapides -->
+  <h2>🎯 Scénarios rapides</h2>
+  <button onclick="setScenario('normal')">🌤️ Normal (Air:28°, Panneau:35°)</button>
+  <button class="warning" onclick="setScenario('chaud')">🔥 Chaud (Air:45°, Panneau:70°)</button>
+  <button class="danger" onclick="setScenario('tresChaud')">🌋 Très chaud (Air:65°, Panneau:85°)</button>
+  <button onclick="setScenario('froid')">❄️ Froid (Air:15°, Panneau:22°)</button>
+
+  <h2>🌧️ Scénarios pluie</h2>
+  <button onclick="setPluie(0)">☀️ Sec (0)</button>
+  <button onclick="setPluie(5)">🌦️ Pluie légère (5)</button>
+  <button class="warning" onclick="setPluie(25)">🌧️ Pluie modérée (25)</button>
+  <button class="danger" onclick="setPluie(60)">⛈️ Pluie torrentielle (60)</button>
+
+  <!-- Boutons envoi -->
+  <h2>📤 Envoyer les données</h2>
+  <button onclick="envoyerDonnees()">📤 Envoyer UNE mesure</button>
+  <button class="warning" onclick="demarrerAuto()">▶ Envoi automatique (2s)</button>
+  <button class="danger" onclick="arreterAuto()">⏹ Arrêter</button>
+  <span id="autoStatut" style="color:#ffd966; margin-left:10px;"></span>
+  <pre id="envoyerResult">En attente...</pre>
+
+  <!-- Lire les données -->
+  <h2>📥 Lire les données</h2>
+  <button onclick="lireDernier()">📥 Dernière mesure</button>
+  <button onclick="lireHistorique()">📋 Historique (10)</button>
+  <button onclick="lireAlertes()">🔔 Alertes</button>
+  <pre id="lireResult">En attente...</pre>
+
+<script>
+  const BASE    = 'http://localhost:3001/api';
+  const API_KEY = 'mon-esp32-secret-2024';
+  let autoInterval = null;
+
+  function updatePanelTemp(val) {
+    document.getElementById('vTempPanel').textContent = val + '°C';
+    const airTemp = parseFloat(document.getElementById('temperature_air').value);
+    const diff = (val - airTemp).toFixed(1);
+    const diffSpan = document.getElementById('diffTemp');
+    if (diff >= 35) {
+      diffSpan.textContent = `⚠️ Δ ${diff}°C (écart critique)`;
+      diffSpan.style.color = '#ff6b6b';
+    } else if (diff >= 25) {
+      diffSpan.textContent = `⚠️ Δ ${diff}°C (écart élevé)`;
+      diffSpan.style.color = '#ffd966';
+    } else {
+      diffSpan.textContent = `Δ ${diff}°C`;
+      diffSpan.style.color = '#00f0b5';
+    }
+  }
+
+  function updatePluie(val) {
+    document.getElementById('vPluie').textContent = val + ' mm/h';
+    const statut = document.getElementById('pluieStatut');
+    if (val >= 50) {
+      statut.textContent = '⛈️ TORRENTIELLE';
+      statut.style.color = '#ff6b6b';
+    } else if (val >= 20) {
+      statut.textContent = '🌧️ Modérée';
+      statut.style.color = '#ffd966';
+    } else if (val > 0) {
+      statut.textContent = '🌦️ Légère';
+      statut.style.color = '#87CEEB';
+    } else {
+      statut.textContent = '✓ Sec';
+      statut.style.color = '#00f0b5';
+    }
+  }
+
+  function setPluie(val) {
+    const slider = document.getElementById('pluie');
+    slider.value = val;
+    updatePluie(val);
+  }
+
+  function setScenario(type) {
+    const air = document.getElementById('temperature_air');
+    const panel = document.getElementById('temperature_panel');
+    switch(type) {
+      case 'normal':
+        air.value = 28;
+        panel.value = 35;
+        break;
+      case 'chaud':
+        air.value = 45;
+        panel.value = 70;
+        break;
+      case 'tresChaud':
+        air.value = 65;
+        panel.value = 85;
+        break;
+      case 'froid':
+        air.value = 15;
+        panel.value = 22;
+        break;
+    }
+    document.getElementById('vTempAir').textContent = air.value + '°C';
+    updatePanelTemp(panel.value);
+  }
+
+  // Vérifier backend
+  async function verifierBackend() {
+    try {
+      const res  = await fetch('http://localhost:3001');
+      const data = await res.json();
+      document.getElementById('statutBadge').className = 'badge ok';
+      document.getElementById('statutBadge').textContent = '✅ En ligne';
+      document.getElementById('statutResult').textContent = JSON.stringify(data, null, 2);
+    } catch {
+      document.getElementById('statutBadge').className = 'badge error';
+      document.getElementById('statutBadge').textContent = '❌ Hors ligne';
+      document.getElementById('statutResult').textContent = 'Backend non joignable !';
+    }
+  }
+
+  // Récupérer les valeurs des sliders
+  function getValeurs() {
+    return {
+      temperature_air: parseFloat(document.getElementById('temperature_air').value),
+      temperature_panel: parseFloat(document.getElementById('temperature_panel').value),
+      courant: parseFloat(document.getElementById('courant').value),
+      tension: parseFloat(document.getElementById('tension').value),
+      humidite: parseFloat(document.getElementById('humidite').value),
+      ldr1: parseFloat(document.getElementById('ldr1').value),
+      ldr2: parseFloat(document.getElementById('ldr2').value),
+      pluie: parseFloat(document.getElementById('pluie').value),
+    };
+  }
+
+  // Envoyer une mesure
+  async function envoyerDonnees() {
+    const data = getValeurs();
+    try {
+      const res = await fetch(`${BASE}/capteurs`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': API_KEY },
+        body: JSON.stringify(data),
+      });
+      const result = await res.json();
+      document.getElementById('envoyerResult').textContent =
+        `✅ Envoyé ! (status ${res.status})\n` + JSON.stringify(result, null, 2);
+    } catch (err) {
+      document.getElementById('envoyerResult').textContent = '❌ Erreur : ' + err.message;
+    }
+  }
+
+  // Envoi automatique
+  function demarrerAuto() {
+    if (autoInterval) return;
+    autoInterval = setInterval(envoyerDonnees, 2000);
+    document.getElementById('autoStatut').textContent = '🟢 Envoi auto actif...';
+  }
+  function arreterAuto() {
+    clearInterval(autoInterval);
+    autoInterval = null;
+    document.getElementById('autoStatut').textContent = '⛔ Arrêté';
+  }
+
+  // Lire données
+  async function lireDernier() {
+    const res = await fetch(`${BASE}/capteurs/dernier`);
+    const data = await res.json();
+    document.getElementById('lireResult').textContent = JSON.stringify(data, null, 2);
+  }
+  async function lireHistorique() {
+    const res = await fetch(`${BASE}/capteurs/historique?limite=10`);
+    const data = await res.json();
+    document.getElementById('lireResult').textContent = JSON.stringify(data, null, 2);
+  }
+  async function lireAlertes() {
+    const res = await fetch(`${BASE}/capteurs/alertes`);
+    const data = await res.json();
+    document.getElementById('lireResult').textContent = JSON.stringify(data, null, 2);
+  }
+
+  // Initialisation
+  updatePanelTemp(35);
+  updatePluie(0);
+  verifierBackend();
+</script>
+</body>
+</html>
